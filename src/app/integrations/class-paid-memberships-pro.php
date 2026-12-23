@@ -40,6 +40,20 @@ class Paid_Memberships_Pro extends Base {
 	);
 
 	/**
+	 * Membership status of a current member.
+	 *
+	 * @since 1.0.5
+	 */
+	const ACTIVE_MEMBERSHIP_STATUS = 'active';
+
+	/**
+	 * Inactive Members text
+	 * 
+	 * @since 1.0.5
+	 */
+	const OLD_MEMBERS_TEXT = 'Old Members';
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 1.0.0
@@ -97,6 +111,8 @@ class Paid_Memberships_Pro extends Base {
 
 		\add_filter( 'pmpro_has_membership_access_filter', array( $this, 'content_membership_access' ), 15, 4 );
 
+		\add_filter( 'gettext', array( $this, 'rename_old_members' ), 10, 3 );
+
 		// \add_filter( 'pmpro_has_membership_access_filter', array( $this, 'course_membership_access' ), 15, 4 );
 
 		// \add_filter( 'pmpro_has_membership_access_filter', array( $this, 'event_membership_access' ), 15, 4 );
@@ -145,6 +161,24 @@ class Paid_Memberships_Pro extends Base {
 			add_filter( 'pmpro_memberslist_extra_cols', array( $this, 'approval_col_header' ) );
 			add_action( 'pmpro_manage_memberslist_custom_column', array( $this, 'approval_col_body' ), 10, 3 );
 		}
+	}
+
+	/**
+	 * Rename "Old Members" to "Inactive Members" in PMPro.
+	 *
+	 * @since 1.0.5
+	 *
+	 * @param string $translation The translated text.
+	 * @param string $text        The original text.
+	 * @param string $domain      The text domain.
+	 * @return string
+	 */
+	public function rename_old_members( string $translation, string $text, string $domain ): string {
+		if ( 'paid-memberships-pro' === $domain && self::OLD_MEMBERS_TEXT === $text ) {
+			$translation = __( 'Inactive Members', 'site-functionality' );
+		}
+
+		return $translation;
 	}
 
 	/**
@@ -606,6 +640,14 @@ class Paid_Memberships_Pro extends Base {
 			return;
 		}
 
+		if ( self::ACTIVE_MEMBERSHIP_STATUS !== $this->get_membership_status( $user_id, $level_id ) ) {
+			printf(
+				'<span class="pmpro_order-status pmpro_tag-info">%s</span>',
+				esc_html__( 'Inactive', 'site-functionality' )
+			);
+			return;
+		}
+
 		if ( ! \PMPro_Approvals::requiresApproval( $level_id ) ) {
 			echo '<span style="color:var(--pmpro--color--almost-black);opacity:0.4;font-size:11px;">' . esc_html__( 'N/A', 'site-functionality' ) . '</span>';
 			return;
@@ -628,12 +670,45 @@ class Paid_Memberships_Pro extends Base {
 			'denied'   => __( 'Denied', 'site-functionality' ),
 		);
 
-		$label      = isset( $labels[ $status ] ) ? $labels[ $status ] : esc_html( $status );
+		$label = isset( $labels[ $status ] ) ? $labels[ $status ] : esc_html( $status );
 
 		printf(
 			'<span class="pmpro_order-status pmpro_order-status-%s">%s</span>',
 			esc_attr( $class ),
 			esc_html( $label )
 		);
+	}
+
+	/**
+	 * Get the status of a user's membership in a level.
+	 *
+	 * Uses the most recent membership row, since a user can have several
+	 * rows for one level (for example expired, then rejoined).
+	 *
+	 * @since 1.0.5
+	 *
+	 * @param int $user_id  The user's ID.
+	 * @param int $level_id The membership level's ID.
+	 * @return string The membership status, or an empty string if no row exists.
+	 */
+	public function get_membership_status( int $user_id, int $level_id ): string {
+		global $wpdb;
+
+		$membership_status = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT memberships_users.status
+				FROM {$wpdb->pmpro_memberships_users} AS memberships_users
+				WHERE memberships_users.user_id = %d
+				AND memberships_users.membership_id = %d
+				ORDER BY memberships_users.id DESC
+				LIMIT 1",
+				$user_id,
+				$level_id
+			)
+		);
+
+		$membership_status = null === $membership_status ? '' : $membership_status;
+
+		return $membership_status;
 	}
 }

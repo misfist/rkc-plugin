@@ -15,7 +15,7 @@
  * Plugin Name:       Site Functionality
  * Plugin URI:        https://github.com/misfist/rkc-plugin/
  * Description:       Custom WordPress functionality.
- * Version:           1.0.4
+ * Version:           1.0.5
  * Requires PHP:      7.4
  * Author:            Pea
  * Author URI:        https://pealutz.me
